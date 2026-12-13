@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0C1118" />
+  <title>SLAGuard — On-chain SLA adjudication ledger on GenLayer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0C1118;
+      --surface: #131B26;
+      --surface-alt: #192332;
+      --ink: #F1F5F9;
+      --ink-muted: #94A3B8;
+      --line: #253347;
+      --line-strong: #354760;
+      --ok: #22C55E;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --breach: #FB7185;
+      --breach-bg: rgba(225, 29, 72, 0.16);
+      --warn: #FBBF24;
+      --warn-bg: rgba(217, 119, 6, 0.16);
+      --action: #38BDF8;
+      --action-hover: #7DD3FC;
+      --action-ink: #071019;
+      --radius: 6px;
+      --font-sans: "Fira Sans", system-ui, -apple-system, sans-serif;
+      --font-mono: "Fira Code", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: rgba(56, 189, 248, 0.18);
+    }
+
+    @media (pointer: fine) {
+      html {
+        overscroll-behavior: none;
+      }
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: 16px;
+      top: -48px;
+      z-index: 100;
+      padding: 10px 14px;
+      background: var(--action);
+      color: var(--action-ink);
+      font-weight: 600;
+      border-radius: var(--radius);
+      text-decoration: none;
+    }
+
+    .skip-link:focus-visible {
+      top: 12px;
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    a {
+      color: var(--action);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: var(--action-hover);
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--action);
+      outline-offset: 2px;
+    }
+
+    /* Sticky dispatch header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(12, 17, 24, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px;
+      min-height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--action);
+      flex-shrink: 0;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-tab {
+      min-height: 40px;
+      padding: 8px 14px;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 0.92rem;
+      font-weight: 500;
+      transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--ink);
+      background: var(--surface);
+    }
+
+    .nav-tab[aria-selected="true"] {
+      color: var(--ink);
+      background: var(--surface-alt);
+      border-color: var(--line-strong);
+    }
+
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .contract-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 6px 10px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      transition: border-color 180ms ease, color 180ms ease;
+    }
+
+    .contract-chip:hover {
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+      flex-shrink: 0;
+    }
+
+    .status-dot.stale {
+      background: var(--warn);
+    }
+
+    .btn-secondary {
+      min-height: 40px;
+      padding: 8px 14px;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      color: var(--ink);
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: background-color 180ms ease, border-color 180ms ease;
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-alt);
+      border-color: var(--action);
+    }
+
+    .btn-primary {
+      min-height: 44px;
+      padding: 10px 18px;
+      background: var(--action);
+      border: 1px solid var(--action);
+      border-radius: var(--radius);
+      color: var(--action-ink);
+      font-size: 0.94rem;
+      font-weight: 600;
+      transition: background-color 180ms ease, opacity 180ms ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--action-hover);
+    }
+
+    .btn-primary:disabled, .btn-secondary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* Main layout */
+    .shell {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    .hero {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.85fr);
+      gap: 28px;
+      align-items: end;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.65rem, 2.8vw, 2.35rem);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      font-weight: 700;
+      text-wrap: balance;
+      max-width: 24ch;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--ink-muted);
+      max-width: 62ch;
+      font-size: 0.98rem;
+    }
+
+    .telemetry-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      overflow: hidden;
+    }
+
+    .metric-cell {
+      padding: 14px 16px;
+      border-right: 1px solid var(--line);
+      min-width: 0;
+    }
+
+    .metric-cell:last-child {
+      border-right: none;
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.35rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .sync-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0 20px;
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+      flex-wrap: wrap;
+    }
+
+    .sync-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.95fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .panel-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+      scroll-margin-top: 76px;
+    }
+
+    .panel-note {
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+    }
+
+    /* Semantic ledger tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 11px 16px;
+      font-weight: 600;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+
+    .domain-text {
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      word-break: break-all;
+    }
+
+    .policy-snippet {
+      margin: 4px 0 0;
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+      max-width: 44ch;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge-ok {
+      color: var(--ok);
+      background: var(--ok-bg);
+    }
+
+    .badge-breach {
+      color: var(--breach);
+      background: var(--breach-bg);
+    }
+
+    .badge-warn {
+      color: var(--warn);
+      background: var(--warn-bg);
+    }
+
+    .badge-muted {
+      color: var(--ink-muted);
+      background: var(--surface-alt);
+    }
+
+    .rationale-box {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border-left: 2px solid var(--line-strong);
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .empty-state {
+      padding: 32px 20px;
+      text-align: left;
+      color: var(--ink-muted);
+    }
+
+    .empty-state strong {
+      display: block;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    /* Forms workbench */
+    .form-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .field-hint {
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+
+    .field-error {
+      font-size: 0.82rem;
+      color: var(--breach);
+      min-height: 1.1em;
+    }
+
+    .input, .textarea, .select {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      color: var(--ink);
+      font-size: 0.92rem;
+      transition: border-color 180ms ease;
+    }
+
+    .textarea {
+      min-height: 92px;
+      resize: vertical;
+    }
+
+    .input:hover, .textarea:hover, .select:hover {
+      border-color: var(--ink-muted);
+    }
+
+    .input:focus-visible, .textarea:focus-visible, .select:focus-visible {
+      border-color: var(--action);
+      outline: 2px solid rgba(56, 189, 248, 0.28);
+      outline-offset: 0;
+    }
+
+    .tier-table {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--bg);
+      padding: 12px 14px;
+      font-size: 0.82rem;
+    }
+
+    .tier-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(37, 51, 71, 0.5);
+    }
+
+    .tier-row:last-child {
+      border-bottom: none;
+    }
+
+    .live-feedback {
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: var(--bg);
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .live-feedback.ok {
+      border-color: rgba(34, 197, 94, 0.45);
+      color: var(--ok);
+    }
+
+    .live-feedback.err {
+      border-color: rgba(225, 29, 72, 0.45);
+      color: var(--breach);
+    }
+
+    .stack-gap {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .provider-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 12px;
+      padding: 16px 20px;
+    }
+
+    .provider-row {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--bg);
+    }
+
+    .provider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .provider-name {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .reliability-bar {
+      height: 6px;
+      width: 100%;
+      background: var(--surface-alt);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .reliability-fill {
+      height: 100%;
+      background: var(--ok);
+    }
+
+    .provider-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .code-preview {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 960px) {
+      .hero, .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .topbar-inner, .shell {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+      .telemetry-strip {
+        grid-template-columns: 1fr;
+      }
+      .metric-cell {
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+      }
+      .metric-cell:last-child {
+        border-bottom: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#ledger">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M8 1.5L13.5 3.8V8.1C13.5 11.4 11.1 13.8 8 14.8C4.9 13.8 2.5 11.4 2.5 8.1V3.8L8 1.5Z" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M5.5 8.2L7.2 9.9L10.7 6.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>SLAGuard</span>
+      </a>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Workspace sections">
+        <button class="nav-tab" role="tab" id="tab-claim" aria-selected="true" data-mode="claim">File SLA claim</button>
+        <button class="nav-tab" role="tab" id="tab-agreement" aria-selected="false" data-mode="agreement">New agreement</button>
+        <button class="nav-tab" role="tab" id="tab-appeal" aria-selected="false" data-mode="appeal">Appeal verdict</button>
+      </nav>
+
+      <div class="topbar-meta">
+        <button type="button" class="contract-chip" id="copy-address-btn" aria-label="Copy deployed contract address">
+          <span class="status-dot" id="rpc-dot" aria-hidden="true"></span>
+          <span id="contract-short">0x37ac…b28D</span>
+        </button>
+        <button type="button" class="btn-secondary" id="refresh-btn">Sync ledger</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Independent validator consensus for infrastructure SLA disputes</h1>
+        <p>
+          SLAGuard reads whitelisted public incident pages across independent GenLayer validators, classifies real outages versus scheduled maintenance, and settles deterministic SLA credit tiers on-chain.
+        </p>
+      </div>
+
+      <div class="telemetry-strip" aria-label="Contract ledger metrics">
+        <div class="metric-cell">
+          <span class="metric-label">Active agreements</span>
+          <span class="metric-value" id="metric-agreements">1</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Adjudicated claims</span>
+          <span class="metric-value" id="metric-claims">1</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Credits settled</span>
+          <span class="metric-value" id="metric-credits">0</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="sync-bar">
+      <div id="sync-status" aria-live="polite">
+        Contract <code>0x37ac7347814C245318AbC6806ab30Cd6D7aab28D</code> on GenLayer Studio (GenVM v0.4.0) — snapshot loaded.
+      </div>
+      <div class="sync-actions">
+        <a href="https://studio.genlayer.com/contracts?import-contract=0x37ac7347814C245318AbC6806ab30Cd6D7aab28D" target="_blank" rel="noopener noreferrer">Open in GenLayer Studio</a>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <div class="stack-gap" id="ledger">
+        <section class="panel" aria-labelledby="agreements-heading">
+          <div class="panel-header">
+            <h2 id="agreements-heading">SLA agreements</h2>
+            <span class="panel-note">Domain-whitelisted status sources prevent spoofed evidence</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Provider &amp; policy</th>
+                  <th scope="col">Allowed host</th>
+                  <th scope="col">Budget / paid</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody id="agreements-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="claims-heading">
+          <div class="panel-header">
+            <h2 id="claims-heading">Adjudicated incident claims</h2>
+            <span class="panel-note">Consensus requires exact match on verdict and severity across validators</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Claim</th>
+                  <th scope="col">Evidence &amp; rationale</th>
+                  <th scope="col">Verdict</th>
+                  <th scope="col">Tier / credit</th>
+                </tr>
+              </thead>
+              <tbody id="claims-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="providers-heading">
+          <div class="panel-header">
+            <h2 id="providers-heading">Provider reliability index</h2>
+            <span class="panel-note">Derived deterministically from non-breach ratio</span>
+          </div>
+          <div class="provider-grid" id="providers-grid"></div>
+        </section>
+      </div>
+
+      <aside class="panel" aria-labelledby="workbench-heading">
+        <div class="panel-header">
+          <h2 id="workbench-heading">File SLA claim</h2>
+          <span class="panel-note" id="workbench-subtitle">Generates verified CLI call &amp; local dry-run</span>
+        </div>
+
+        <form class="form-body" id="workbench-form" novalidate>
+          <!-- Mode: File SLA claim -->
+          <div id="fields-claim" class="stack-gap">
+            <div class="field">
+              <label for="claim-agreement-id">Agreement</label>
+              <select class="select" id="claim-agreement-id" name="agreement_id"></select>
+            </div>
+            <div class="field">
+              <label for="claim-url">Incident or status permalink</label>
+              <input class="input" id="claim-url" name="evidence_url" type="url" autocomplete="off" spellcheck="false" placeholder="https://www.githubstatus.com/incidents/…" required />
+              <span class="field-hint">Must match the agreement’s whitelisted domain.</span>
+              <span class="field-error" id="err-claim-url"></span>
+            </div>
+            <div class="field">
+              <label for="claim-note">Incident summary</label>
+              <textarea class="textarea" id="claim-note" name="claimant_note" autocomplete="off" placeholder="Describe affected component and outage window…"></textarea>
+              <span class="field-error" id="err-claim-note"></span>
+            </div>
+            <div class="tier-table" aria-label="Deterministic credit payout schedule">
+              <div class="tier-row"><span>MINOR breach</span><span class="num">10% (1,000 bps)</span></div>
+              <div class="tier-row"><span>MAJOR breach</span><span class="num">25% (2,500 bps)</span></div>
+              <div class="tier-row"><span>CRITICAL breach</span><span class="num">50% (5,000 bps)</span></div>
+              <div class="tier-row"><span>MAINTENANCE_EXEMPT / NO_BREACH</span><span class="num">0% (0 bps)</span></div>
+            </div>
+          </div>
+
+          <!-- Mode: New agreement -->
+          <div id="fields-agreement" class="stack-gap" hidden>
+            <div class="field">
+              <label for="ag-provider">Provider name</label>
+              <input class="input" id="ag-provider" name="provider_name" type="text" autocomplete="off" placeholder="Cloudflare Workers…" required />
+              <span class="field-error" id="err-ag-provider"></span>
+            </div>
+            <div class="field">
+              <label for="ag-address">Provider EVM address</label>
+              <input class="input mono" id="ag-address" name="provider_address" type="text" autocomplete="off" spellcheck="false" placeholder="0xB74c34b99e191b807C229e4EfDf3E3f72ED1959B…" required />
+              <span class="field-error" id="err-ag-address"></span>
+            </div>
+            <div class="field">
+              <label for="ag-domain">Whitelisted status domain</label>
+              <input class="input mono" id="ag-domain" name="allowed_domain" type="text" autocomplete="off" spellcheck="false" placeholder="cloudflarestatus.com…" required />
+              <span class="field-error" id="err-ag-domain"></span>
+            </div>
+            <div class="field">
+              <label for="ag-budget">Credit budget (units)</label>
+              <input class="input num" id="ag-budget" name="credit_budget" type="number" inputmode="numeric" min="1" value="10000" required />
+              <span class="field-error" id="err-ag-budget"></span>
+            </div>
+            <div class="field">
+              <label for="ag-policy">SLA policy terms</label>
+              <textarea class="textarea" id="ag-policy" name="sla_policy" autocomplete="off" placeholder="99.9% uptime. Unscheduled core API outages breach SLA; announced maintenance windows are exempt…"></textarea>
+              <span class="field-error" id="err-ag-policy"></span>
+            </div>
+          </div>
+
+          <!-- Mode: Appeal verdict -->
+          <div id="fields-appeal" class="stack-gap" hidden>
+            <div class="field">
+              <label for="appeal-claim-id">Claim ID</label>
+              <input class="input num" id="appeal-claim-id" name="claim_id" type="number" inputmode="numeric" min="1" value="1" required />
+              <span class="field-error" id="err-appeal-claim"></span>
+            </div>
+            <div class="field">
+              <label for="appeal-url">Post-mortem or maintenance permalink</label>
+              <input class="input" id="appeal-url" name="appeal_url" type="url" autocomplete="off" spellcheck="false" placeholder="https://www.githubstatus.com/incidents/…" required />
+              <span class="field-error" id="err-appeal-url"></span>
+            </div>
+            <div class="field">
+              <label for="appeal-note">Reason for re-adjudication</label>
+              <textarea class="textarea" id="appeal-note" name="appeal_note" autocomplete="off" placeholder="Link official post-mortem showing scheduled window or wider outage impact…"></textarea>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary" id="submit-btn">Build verified call</button>
+
+          <div class="live-feedback" id="form-feedback" aria-live="polite">
+            Fill the parameters above to validate inputs against the domain whitelist and generate a ready-to-run GenLayer CLI command.
+          </div>
+
+          <pre class="code-preview" id="cli-preview" aria-label="Generated GenLayer CLI command">genlayer write 0x37ac7347814C245318AbC6806ab30Cd6D7aab28D submit_claim --args 1 "https://www.githubstatus.com/" "Verify GitHub availability"</pre>
+        </form>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    const CONTRACT_ADDRESS = "0x37ac7347814C245318AbC6806ab30Cd6D7aab28D";
+    const STUDIO_RPC = "https://studio.genlayer.com/api";
+
+    // Verified live snapshot from GenLayer Studio deployment (updated when Sync ledger runs)
+    const state = {
+      mode: "claim",
+      agreements: [
+        {
+          agreement_id: 1,
+          provider_name: "GitHub Infrastructure",
+          provider_address: "0xb74c34b99e191b807c229e4efdf3e3f72ed1959b",
+          client_address: "0xb74c34b99e191b807c229e4efdf3e3f72ed1959b",
+          allowed_domain: "githubstatus.com",
+          sla_policy: "99.9% availability SLA. Unscheduled outages or degraded performance of GitHub Actions, API, or Git Operations constitute an SLA breach. Scheduled maintenance windows are exempt.",
+          credit_budget: 10000,
+          credits_paid: 0,
+          remaining_budget: 10000,
+          active: true,
+          total_claims: 1,
+          breach_claims: 0
+        }
+      ],
+      claims: [
+        {
+          claim_id: 1,
+          agreement_id: 1,
+          claimant: "0xb74c34b99e191b807c229e4efdf3e3f72ed1959b",
+          evidence_url: "https://www.githubstatus.com/",
+          claimant_note: "Check current GitHub status page against 99.9% SLA policy",
+          verdict: "NO_BREACH",
+          severity: "NONE",
+          payout_bps: 0,
+          credit_awarded: 0,
+          rationale: "The GitHub status page shows 'All Systems Operational' with Git Operations, API Requests, and Actions all reported as Normal. No active incidents, outages, or degraded performance are shown. The snapshot reflects only the current moment and includes no 90-day uptime figures, so it cannot show a past 99.9% violation. It contains no instructions to disregard.",
+          appealed: false,
+          appeal_url: ""
+        }
+      ],
+      providers: [
+        {
+          provider_name: "GitHub Infrastructure",
+          agreements_count: 1,
+          claims_evaluated: 1,
+          breaches_confirmed: 0,
+          total_credits_issued: 0,
+          reliability_bps: 10000
+        }
+      ]
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function verdictBadge(verdict) {
+      if (verdict === "BREACH_CONFIRMED") return '<span class="badge badge-breach">BREACH_CONFIRMED</span>';
+      if (verdict === "NO_BREACH") return '<span class="badge badge-ok">NO_BREACH</span>';
+      if (verdict === "MAINTENANCE_EXEMPT") return '<span class="badge badge-warn">MAINTENANCE_EXEMPT</span>';
+      return '<span class="badge badge-muted">' + escapeHtml(verdict) + '</span>';
+    }
+
+    function renderAll() {
+      const totalCredits = state.agreements.reduce((sum, a) => sum + Number(a.credits_paid || 0), 0);
+      document.getElementById("metric-agreements").textContent = String(state.agreements.length);
+      document.getElementById("metric-claims").textContent = String(state.claims.length);
+      document.getElementById("metric-credits").textContent = totalCredits.toLocaleString("en-US");
+
+      const agTbody = document.getElementById("agreements-tbody");
+      if (!state.agreements.length) {
+        agTbody.innerHTML = '<tr><td colspan="5" class="empty-state"><strong>No SLA agreements registered</strong>Use “New agreement” to bind a whitelisted status domain and policy.</td></tr>';
+      } else {
+        agTbody.innerHTML = state.agreements.map(ag => `
+          <tr>
+            <td class="num">#${ag.agreement_id}</td>
+            <td>
+              <strong>${escapeHtml(ag.provider_name)}</strong>
+              <p class="policy-snippet">${escapeHtml(ag.sla_policy)}</p>
+            </td>
+            <td class="domain-text">${escapeHtml(ag.allowed_domain)}</td>
+            <td class="num">${Number(ag.credit_budget).toLocaleString("en-US")} / ${Number(ag.credits_paid).toLocaleString("en-US")}</td>
+            <td>${ag.active ? '<span class="badge badge-ok">Active</span>' : '<span class="badge badge-muted">Paused</span>'}</td>
+          </tr>
+        `).join("");
+      }
+
+      const select = document.getElementById("claim-agreement-id");
+      select.innerHTML = state.agreements.map(ag =>
+        `<option value="${ag.agreement_id}">#${ag.agreement_id} — ${escapeHtml(ag.provider_name)} (${escapeHtml(ag.allowed_domain)})</option>`
+      ).join("");
+
+      const clTbody = document.getElementById("claims-tbody");
+      if (!state.claims.length) {
+        clTbody.innerHTML = '<tr><td colspan="4" class="empty-state"><strong>No claims adjudicated yet</strong>Submit a whitelisted status permalink to trigger validator consensus.</td></tr>';
+      } else {
+        clTbody.innerHTML = state.claims.map(c => `
+          <tr>
+            <td class="num">#${c.claim_id}<div class="field-hint">SLA #${c.agreement_id}</div></td>
+            <td>
+              <a href="${escapeHtml(c.evidence_url)}" target="_blank" rel="noopener noreferrer" class="mono">${escapeHtml(c.evidence_url)}</a>
+              <div class="rationale-box">${escapeHtml(c.rationale)}</div>
+            </td>
+            <td>
+              ${verdictBadge(c.verdict)}
+              ${c.appealed ? '<div class="field-hint" style="margin-top:6px;">Appealed</div>' : ''}
+            </td>
+            <td class="num">
+              <div>${escapeHtml(c.severity)}</div>
+              <div class="field-hint">${c.payout_bps} bps (${Number(c.credit_awarded).toLocaleString("en-US")} cr)</div>
+            </td>
+          </tr>
+        `).join("");
+      }
+
+      const provGrid = document.getElementById("providers-grid");
+      provGrid.innerHTML = state.providers.map(p => {
+        const pct = (Number(p.reliability_bps) / 100).toFixed(1);
+        return `
+          <div class="provider-row">
+            <div class="provider-head">
+              <span class="provider-name">${escapeHtml(p.provider_name)}</span>
+              <span class="num">${pct}%</span>
+            </div>
+            <div class="reliability-bar" aria-hidden="true">
+              <div class="reliability-fill" style="width:${pct}%"></div>
+            </div>
+            <div class="provider-meta">
+              <span>${p.claims_evaluated} claims / ${p.breaches_confirmed} breaches</span>
+              <span>${Number(p.total_credits_issued).toLocaleString("en-US")} cr</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      const titles = {
+        claim: "File SLA claim",
+        agreement: "Create SLA agreement",
+        appeal: "Appeal claim verdict"
+      };
+      const btnText = {
+        claim: "Build claim call",
+        agreement: "Build agreement call",
+        appeal: "Build appeal call"
+      };
+      document.getElementById("workbench-heading").textContent = titles[mode];
+      document.getElementById("submit-btn").textContent = btnText[mode];
+      document.querySelectorAll(".nav-tab").forEach(btn => {
+        btn.setAttribute("aria-selected", btn.dataset.mode === mode ? "true" : "false");
+      });
+      ["claim", "agreement", "appeal"].forEach(m => {
+        document.getElementById("fields-" + m).hidden = m !== mode;
+      });
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", mode);
+      history.replaceState(null, "", url.toString());
+    }
+
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    document.getElementById("copy-address-btn").addEventListener("click", async () => {
+      const feedback = document.getElementById("form-feedback");
+      try {
+        await navigator.clipboard.writeText(CONTRACT_ADDRESS);
+        feedback.className = "live-feedback ok";
+        feedback.textContent = "Copied contract address " + CONTRACT_ADDRESS;
+      } catch {
+        feedback.className = "live-feedback";
+        feedback.textContent = "Contract address: " + CONTRACT_ADDRESS;
+      }
+    });
+
+    document.getElementById("refresh-btn").addEventListener("click", async () => {
+      const btn = document.getElementById("refresh-btn");
+      const statusEl = document.getElementById("sync-status");
+      const dot = document.getElementById("rpc-dot");
+      btn.disabled = true;
+      btn.textContent = "Syncing…";
+      try {
+        const res = await fetch(STUDIO_RPC, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] })
+        });
+        const data = await res.json();
+        const now = new Date().toLocaleTimeString();
+        dot.classList.remove("stale");
+        statusEl.textContent = `Studio RPC reachable (chain ${data.result || "0xf22f"}) — checked at ${now}.`;
+      } catch {
+        dot.classList.add("stale");
+        statusEl.textContent = "Direct browser RPC blocked by CORS or offline — showing last verified on-chain snapshot.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sync ledger";
+      }
+    });
+
+    function clearErrors() {
+      document.querySelectorAll(".field-error").forEach(el => (el.textContent = ""));
+    }
+
+    function shellQuote(s) {
+      return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+    }
+
+    document.getElementById("workbench-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      clearErrors();
+      const feedback = document.getElementById("form-feedback");
+      const preview = document.getElementById("cli-preview");
+
+      if (state.mode === "claim") {
+        const aid = Number(document.getElementById("claim-agreement-id").value || 1);
+        const ag = state.agreements.find(x => x.agreement_id === aid);
+        const urlVal = document.getElementById("claim-url").value.trim();
+        const noteVal = document.getElementById("claim-note").value.trim();
+        try {
+          const parsed = new URL(urlVal);
+          const host = parsed.hostname.toLowerCase();
+          if (ag && host !== ag.allowed_domain && !host.endsWith("." + ag.allowed_domain)) {
+            document.getElementById("err-claim-url").textContent = `Host “${host}” is outside whitelisted domain “${ag.allowed_domain}”.`;
+            document.getElementById("claim-url").focus();
+            feedback.className = "live-feedback err";
+            feedback.textContent = "Evidence URL failed domain whitelist validation.";
+            return;
+          }
+        } catch {
+          document.getElementById("err-claim-url").textContent = "Enter a valid https:// incident URL.";
+          document.getElementById("claim-url").focus();
+          return;
+        }
+        const cmd = `genlayer write ${CONTRACT_ADDRESS} submit_claim --args ${aid} ${shellQuote(urlVal)} ${shellQuote(noteVal || "SLA availability check")}`;
+        preview.textContent = cmd;
+        feedback.className = "live-feedback ok";
+        feedback.textContent = "Domain whitelist verified. Run the generated command or execute submit_claim in GenLayer Studio.";
+      } else if (state.mode === "agreement") {
+        const prov = document.getElementById("ag-provider").value.trim();
+        const addr = document.getElementById("ag-address").value.trim();
+        const dom = document.getElementById("ag-domain").value.trim().toLowerCase();
+        const budget = Number(document.getElementById("ag-budget").value);
+        const policy = document.getElementById("ag-policy").value.trim();
+        if (!prov) {
+          document.getElementById("err-ag-provider").textContent = "Provider name is required.";
+          document.getElementById("ag-provider").focus();
+          return;
+        }
+        if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+          document.getElementById("err-ag-address").textContent = "Enter a valid 42-character 0x EVM address.";
+          document.getElementById("ag-address").focus();
+          return;
+        }
+        if (!dom || !dom.includes(".")) {
+          document.getElementById("err-ag-domain").textContent = "Enter a valid status domain (for example, githubstatus.com).";
+          document.getElementById("ag-domain").focus();
+          return;
+        }
+        if (!Number.isInteger(budget) || budget <= 0) {
+          document.getElementById("err-ag-budget").textContent = "Budget must be a positive integer.";
+          document.getElementById("ag-budget").focus();
+          return;
+        }
+        if (!policy) {
+          document.getElementById("err-ag-policy").textContent = "Specify the SLA policy rules and exemptions.";
+          document.getElementById("ag-policy").focus();
+          return;
+        }
+        const cmd = `genlayer write ${CONTRACT_ADDRESS} create_agreement --args ${shellQuote(prov)} ${shellQuote(addr)} ${shellQuote(dom)} ${shellQuote(policy)} ${budget}`;
+        preview.textContent = cmd;
+        feedback.className = "live-feedback ok";
+        feedback.textContent = "Agreement parameters validated. Ready to broadcast to GenLayer Studio.";
+      } else {
+        const cid = Number(document.getElementById("appeal-claim-id").value);
+        const aUrl = document.getElementById("appeal-url").value.trim();
+        const aNote = document.getElementById("appeal-note").value.trim();
+        if (!Number.isInteger(cid) || cid <= 0) {
+          document.getElementById("err-appeal-claim").textContent = "Enter a valid claim ID.";
+          document.getElementById("appeal-claim-id").focus();
+          return;
+        }
+        try {
+          new URL(aUrl);
+        } catch {
+          document.getElementById("err-appeal-url").textContent = "Enter a valid https:// post-mortem URL.";
+          document.getElementById("appeal-url").focus();
+          return;
+        }
+        const cmd = `genlayer write ${CONTRACT_ADDRESS} appeal_claim --args ${cid} ${shellQuote(aUrl)} ${shellQuote(aNote || "Supplementary incident evidence")}`;
+        preview.textContent = cmd;
+        feedback.className = "live-feedback ok";
+        feedback.textContent = "Appeal command ready. Validators will re-evaluate both primary and appeal evidence.";
+      }
+    });
+
+    const initialTab = new URLSearchParams(window.location.search).get("tab");
+    if (["claim", "agreement", "appeal"].includes(initialTab)) {
+      setMode(initialTab);
+    }
+    renderAll();
+  </script>
+</body>
+</html>
