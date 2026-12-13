@@ -1,12 +1,40 @@
 # SLAGuard
 
-**On-chain SLA adjudication and credit ledger powered by GenLayer validator consensus (GenVM v0.4.0).**
+**A GenLayer Studio testnet console for SLA disputes and service credits.** Bradbury validator activity is shown separately. The app does not pay out tokens, monitor server uptime or locate validators.
 
 Web3 and cloud SLA agreements are written in natural language, while outage proof lives across heterogeneous public status pages and post-mortems (`githubstatus.com`, `cloudflarestatus.com`, RPC status portals). `SLAGuard` lets providers and clients bind natural-language SLA policies to whitelisted status domains, adjudicate incident claims via independent multi-validator web + LLM consensus, handle appeals with supplementary post-mortems, and settle deterministic SLA credit tiers on-chain.
 
 ---
 
-## Live Deployment (GenLayer Studio · GenVM v0.4.0)
+## Run locally
+
+Use Python 3.12 and a current Node.js installation with npm. The release was checked with Node 26.13.1 and npm 11.20.0.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [the local dashboard](http://127.0.0.1:5173/). No wallet is needed to read either network. The **Activity** bar opens the last 100 observed changes and read times. **Test run** opens the [completed read-only lifecycle](http://127.0.0.1:5173/?review=lifecycle). Its 2,500 credits are separate from the active ledger. See [verification results and limits](frontend/AUDIT.md).
+
+Run `npm run build` and `npm run preview -- --host 127.0.0.1` to test the bundle. For hosting, configure a same-origin POST reverse proxy from `/api/bradbury` to `https://rpc.bradbury.genlayer.com/`. Vite dev and preview provide this route locally. A plain static file host lacks this route. Dev also proxies `/api/genlayer` to `https://studio.genlayer.com/api`. The browser build reads Studio directly.
+
+Use test-only accounts. The browser burner key is stored in localStorage and remains there after disconnect. Never reuse it for assets of value. Evidence and notes sent to Studio are public. Use the incident permalink and exact UTC window. A rotating status page may be insufficient to match an appeal.
+
+## Active Studio deployment · 2026-12-13
+
+- [App](http://127.0.0.1:5173/) · [Studio contract 0x44854147CfD941f0973c2CD6009A1Bc122eDb549](https://studio.genlayer.com/contracts?import-contract=0x44854147CfD941f0973c2CD6009A1Bc122eDb549)
+- Studio 61999 · deployment `0x0ac49f322910431ca75ed4cdeda8066044bb847635738d760bbb787035f5df78`
+- Source SHA-256 `b5cbf78ea50cc3c7ceacbf9103bc3407babaee8508cde0f0b3e08e43c22c0adf`
+- Verification agreement #1 `0x34bb42c7a2ff96a42604794ab83403d23781faf6cda8079b068f16f09e29b4b5`
+- Verification claim #1 `0x5d0846c79761badc68da86c358b22fc5633859b1d2f7b69df716abf0bd44f2c4`
+- The [previous contract](http://127.0.0.1:5173/?review=previous), [earlier test](http://127.0.0.1:5173/?review=studio) and [current test run](http://127.0.0.1:5173/?review=lifecycle) are separate read-only archives in the app.
+- Start with `npm run dev` in frontend. Connect a Studio test account, choose Agreements → Register SLA, enter the provider's EVM address, domain, budget and terms. After confirmation choose File Claim and supply a matching URL and UTC window. Only send public information. The ledger records service credits. No monetary settlement occurs.
+- Appeals now require matching incident and time period. This is a model judgement. The Bradbury visualization is independent of Studio consensus.
+- From frontend run `node scripts/check-snapshots.mjs` for read-only verification. Deployment credentials are separate from browser accounts. Windows DPAPI protects the release owner key under `%LOCALAPPDATA%/SLAGuard/Studio`. Do not publish or overwrite it.
+
+## Previous deployment (read-only archive)
 
 - **Network:** GenLayer Studio (`studionet`, chain `61999`)
 - **Runner Pin:** `# v0.4.0` · `py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0`
@@ -36,7 +64,7 @@ Web3 and cloud SLA agreements are written in natural language, while outage proo
 
 - `contracts/slaguard.py` — GenVM v0.4.0 Intelligent Contract (`SLAGuard`)
 - `tests/test_slaguard.py` — Unit tests covering domain whitelisting, JSON resilience, error classification, payout capping, and full claim + appeal reconciliation
-- `frontend/index.html` — Zero-dependency incident & SLA operations console (WCAG-compliant dark NOC interface)
+- `frontend/` — React, TypeScript, Vite, genlayer-js and viem
 
 ---
 
@@ -44,7 +72,14 @@ Web3 and cloud SLA agreements are written in natural language, while outage proo
 
 ```bash
 python -m unittest discover -s tests -v
+cd frontend
+node scripts/test-activity.mjs
+# The next commands read live networks with npm run dev on port 5173.
+node scripts/check-snapshots.mjs
+node scripts/check-snapshots.mjs --lifecycle
 ```
+
+The optional `node scripts/studio-lifecycle.mjs --deploy-test-copy` creates a new public test contract and submits transactions with an ephemeral account and test GEN. It is separate from the checks above. Do not run deployment scripts for ordinary read-only verification.
 
 ## Dry-Run Schema Verification Against Studio
 

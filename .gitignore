@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.dpapi
+*.pem
+*.key
+release-v2.json
