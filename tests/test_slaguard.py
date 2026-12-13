@@ -213,6 +213,7 @@ class TestSLAGuard(unittest.TestCase):
         self.gl.nondet.exec_prompt = lambda prompt, response_format="json": {
             "verdict": "MAINTENANCE_EXEMPT",
             "severity": "NONE",
+            "same_incident": True,
             "rationale": "Confirmed pre-announced maintenance window exempt under SLA.",
         }
         app = self.contract.appeal_claim(1, "https://www.githubstatus.com/incidents/maint-1", "Scheduled window")
@@ -223,6 +224,68 @@ class TestSLAGuard(unittest.TestCase):
         self.assertEqual(ag2["credits_paid"], 0)
         self.assertEqual(ag2["breach_claims"], 0)
         self.assertEqual(self.contract.get_provider_stats("GitHub Cloud")["reliability_bps"], 10000)
+
+    def _agreement(self):
+        return self.contract.create_agreement("Demo", "0x" + "2"*40, "example.org", "API availability", 10000)
+
+    def _decision(self, verdict="BREACH_CONFIRMED", severity="CRITICAL", **fields):
+        self.gl.nondet.web.render = lambda url, mode="text": "API service status"
+        self.gl.nondet.exec_prompt = lambda *args, **kwargs: dict(
+            verdict=verdict, severity=severity, rationale="API status at submission", **fields)
+
+    def test_pause_permissions_and_resume(self):
+        aid = self._agreement()
+        owner = self.gl.message.sender_address
+        self.gl.message.sender_address = self.Address("0x" + "3"*40)
+        with self.assertRaisesRegex(self.gl.vm.UserError, "Only client"):
+            self.contract.set_agreement_active(aid, False)
+        self.gl.message.sender_address = owner
+        self.contract.set_agreement_active(aid, False)
+        with self.assertRaisesRegex(self.gl.vm.UserError, "inactive"):
+            self.contract.submit_claim(aid, "https://example.org", "now")
+        self.assertEqual(self.contract.list_claims(), [])
+        self.contract.set_agreement_active(aid, True)
+        self.assertTrue(self.contract.get_agreement(aid)["active"])
+
+    def test_incident_scope_and_one_appeal(self):
+        aid = self._agreement()
+        self._decision("NO_BREACH", "NONE")
+        self.contract.submit_claim(aid, "https://example.org", "current API status")
+        self._decision(same_incident=False)
+        with self.assertRaisesRegex(self.gl.vm.UserError, "original incident"):
+            self.contract.appeal_claim(1, "https://example.org/history", "last week")
+        self.assertFalse(self.contract.get_claim(1)["appealed"])
+        self.assertEqual(self.contract.get_agreement(aid)["credits_paid"], 0)
+        self._decision(severity="MAJOR", same_incident=True)
+        self.contract.appeal_claim(1, "https://example.org/report", "same API incident")
+        self.assertEqual(self.contract.get_agreement(aid)["remaining_budget"], 7500)
+        with self.assertRaisesRegex(self.gl.vm.UserError, "already been appealed"):
+            self.contract.appeal_claim(1, "https://example.org/report", "repeat")
+        self.assertEqual(self.contract.get_provider_stats("demo")["total_credits_issued"], 2500)
+
+    def test_appeal_permissions_domain_and_missing_scope(self):
+        self._agreement()
+        self._decision()
+        self.contract.submit_claim(1, "https://example.org/status", "API outage")
+        owner = self.gl.message.sender_address
+        self.gl.message.sender_address = self.Address("0x" + "4"*40)
+        with self.assertRaisesRegex(self.gl.vm.UserError, "Only agreement"):
+            self.contract.appeal_claim(1, "https://example.org/report", "other")
+        self.gl.message.sender_address = owner
+        with self.assertRaises(self.gl.vm.UserError):
+            self.contract.appeal_claim(1, "https://example.org.invalid", "")
+        with self.assertRaisesRegex(self.gl.vm.UserError, "Missing appeal"):
+            self.contract.appeal_claim(1, "https://example.org/report", "")
+        self.assertFalse(self.contract.get_claim(1)["appealed"])
+
+    def test_three_incidents_cannot_overdraw(self):
+        self._agreement()
+        self._decision()
+        amounts = [self.contract.submit_claim(1, f"https://example.org/{i}", str(i))["credit_awarded"]
+                   for i in range(3)]
+        self.assertEqual(amounts, [5000, 5000, 0])
+        self.assertEqual(self.contract.get_agreement(1)["remaining_budget"], 0)
+        self.assertEqual(self.contract.get_provider_stats("demo")["total_credits_issued"], 10000)
 
 
 if __name__ == "__main__":
