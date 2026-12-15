@@ -112,6 +112,8 @@ class TestSLAGuard(unittest.TestCase):
         self.contract.claim_ids = self.DynArray()
         self.contract.provider_stats = self.TreeMap()
         self.contract.provider_names = self.DynArray()
+        self.contract.credited_incidents = self.TreeMap()
+        self.contract.credited_urls = self.TreeMap()
         self.contract.__init__()
 
     def test_domain_whitelist_blocks_lookalikes(self):
@@ -197,7 +199,10 @@ class TestSLAGuard(unittest.TestCase):
             "rationale": "Unscheduled 55-minute degradation of Actions and API.",
         }
 
-        res = self.contract.submit_claim(1, "https://www.githubstatus.com/incidents/demo-1", "Actions down 55m")
+        res = self.contract.submit_claim(
+            1, "https://www.githubstatus.com/incidents/demo-1", "Actions down 55m",
+            "inc-demo-1", "2026-12-13T10:00Z/2026-12-13T10:55Z"
+        )
         self.assertEqual(res["verdict"], "BREACH_CONFIRMED")
         self.assertEqual(res["payout_bps"], 2500)
         self.assertEqual(res["credit_awarded"], 2500)
@@ -242,7 +247,7 @@ class TestSLAGuard(unittest.TestCase):
         self.gl.message.sender_address = owner
         self.contract.set_agreement_active(aid, False)
         with self.assertRaisesRegex(self.gl.vm.UserError, "inactive"):
-            self.contract.submit_claim(aid, "https://example.org", "now")
+            self.contract.submit_claim(aid, "https://example.org", "now", "inc-pause", "2026-12-13T12:00Z")
         self.assertEqual(self.contract.list_claims(), [])
         self.contract.set_agreement_active(aid, True)
         self.assertTrue(self.contract.get_agreement(aid)["active"])
@@ -250,7 +255,7 @@ class TestSLAGuard(unittest.TestCase):
     def test_incident_scope_and_one_appeal(self):
         aid = self._agreement()
         self._decision("NO_BREACH", "NONE")
-        self.contract.submit_claim(aid, "https://example.org", "current API status")
+        self.contract.submit_claim(aid, "https://example.org", "current API status", "inc-scope-1", "2026-12-13T13:00Z")
         self._decision(same_incident=False)
         with self.assertRaisesRegex(self.gl.vm.UserError, "original incident"):
             self.contract.appeal_claim(1, "https://example.org/history", "last week")
@@ -266,7 +271,7 @@ class TestSLAGuard(unittest.TestCase):
     def test_appeal_permissions_domain_and_missing_scope(self):
         self._agreement()
         self._decision()
-        self.contract.submit_claim(1, "https://example.org/status", "API outage")
+        self.contract.submit_claim(1, "https://example.org/status", "API outage", "inc-perm-1", "2026-12-13T14:00Z")
         owner = self.gl.message.sender_address
         self.gl.message.sender_address = self.Address("0x" + "4"*40)
         with self.assertRaisesRegex(self.gl.vm.UserError, "Only agreement"):
@@ -281,11 +286,45 @@ class TestSLAGuard(unittest.TestCase):
     def test_three_incidents_cannot_overdraw(self):
         self._agreement()
         self._decision()
-        amounts = [self.contract.submit_claim(1, f"https://example.org/{i}", str(i))["credit_awarded"]
-                   for i in range(3)]
+        amounts = [
+            self.contract.submit_claim(
+                1, f"https://example.org/{i}", str(i), f"inc-budget-{i}", f"2026-12-13T1{i}:00Z"
+            )["credit_awarded"]
+            for i in range(3)
+        ]
         self.assertEqual(amounts, [5000, 5000, 0])
         self.assertEqual(self.contract.get_agreement(1)["remaining_budget"], 0)
         self.assertEqual(self.contract.get_provider_stats("demo")["total_credits_issued"], 10000)
+
+    def test_duplicate_incident_and_url_replay_rejected(self):
+        aid = self._agreement()
+        self._decision("BREACH_CONFIRMED", "MAJOR")
+        # Missing incident_id or time_window must be rejected
+        with self.assertRaisesRegex(self.gl.vm.UserError, "incident_id"):
+            self.contract.submit_claim(aid, "https://example.org/inc/42", "outage", "", "2026-12-15T01:00Z")
+        with self.assertRaisesRegex(self.gl.vm.UserError, "time_window"):
+            self.contract.submit_claim(aid, "https://example.org/inc/42", "outage", "INC-42", "")
+
+        first = self.contract.submit_claim(
+            aid, "https://example.org/inc/42", "outage", "INC-42", "2026-12-15T01:00Z/02:00Z"
+        )
+        self.assertEqual(first["credit_awarded"], 2500)
+        self.assertEqual(self.contract.get_agreement(aid)["credits_paid"], 2500)
+
+        # Replay 1: same incident_id + time_window (different casing/URL) -> rejected
+        with self.assertRaisesRegex(self.gl.vm.UserError, "already credited"):
+            self.contract.submit_claim(
+                aid, "https://example.org/inc/42-mirror", "replay", "  inc-42 ", "2026-12-15t01:00z/02:00z"
+            )
+        # Replay 2: same canonical URL with query/fragment noise (different incident_id) -> rejected
+        with self.assertRaisesRegex(self.gl.vm.UserError, "already credited"):
+            self.contract.submit_claim(
+                aid, "https://example.org/inc/42/?ref=replay#top", "replay", "INC-42-ALT", "2026-12-15T01:05Z"
+            )
+        # Budget and claim count must remain untouched
+        self.assertEqual(self.contract.get_agreement(aid)["credits_paid"], 2500)
+        self.assertEqual(self.contract.get_agreement(aid)["breach_claims"], 1)
+        self.assertEqual(len(self.contract.list_claims()), 1)
 
 
 if __name__ == "__main__":
