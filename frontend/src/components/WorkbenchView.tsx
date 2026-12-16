@@ -69,6 +69,8 @@ export function WorkbenchView({
   // submit_claim fields
   const [claimAgId, setClaimAgId] = useState<number>(prefillAgreementId);
   const [evidenceUrl, setEvidenceUrl] = useState<string>('');
+  const [incidentId, setIncidentId] = useState<string>('');
+  const [timeWindow, setTimeWindow] = useState<string>('');
   const [claimNote, setClaimNote] = useState<string>('');
 
   // create_agreement fields
@@ -107,7 +109,7 @@ export function WorkbenchView({
   useEffect(()=>{
     if(!isExecuting&&txProgress?.phase&&['ACCEPTED','FINALIZED'].includes(txProgress.phase)){
       if(txProgress.detail.startsWith('SLA #')&&txProgress.detail.includes('registered'))setMode('claim')
-      if(txProgress.detail.startsWith('Claim #')){setEvidenceUrl('');setClaimNote('');setAppealUrl('');setAppealNote('')}
+      if(txProgress.detail.startsWith('Claim #')){setEvidenceUrl('');setIncidentId('');setTimeWindow('');setClaimNote('');setAppealUrl('');setAppealNote('')}
     }
   },[isExecuting,txProgress?.txHash,txProgress?.detail])
 
@@ -137,12 +139,29 @@ export function WorkbenchView({
   let fnArgs: Array<string | number | boolean> = [];
 
   if (mode === 'claim') {
-    isReady = !!currentAg?.active && urlCheck.valid && claimNote.trim().length<=600;
+    const normIncidentId = incidentId.trim();
+    const normTimeWindow = timeWindow.trim();
+    isReady =
+      !!currentAg?.active &&
+      urlCheck.valid &&
+      normIncidentId.length > 0 &&
+      normIncidentId.length <= 120 &&
+      normTimeWindow.length > 0 &&
+      normTimeWindow.length <= 120 &&
+      claimNote.trim().length <= 600;
     fnName = 'submit_claim';
-    fnArgs = [claimAgId, evidenceUrl.trim(), claimNote.trim() || 'SLA availability verification'];
+    fnArgs = [
+      claimAgId,
+      evidenceUrl.trim(),
+      claimNote.trim() || 'SLA availability verification',
+      normIncidentId,
+      normTimeWindow,
+    ];
     cliCommand = `genlayer write ${CONTRACT_ADDRESS} submit_claim --args ${claimAgId} ${quoteCliArg(
       evidenceUrl.trim()
-    )} ${quoteCliArg(claimNote.trim() || 'SLA availability verification')}`;
+    )} ${quoteCliArg(claimNote.trim() || 'SLA availability verification')} ${quoteCliArg(
+      normIncidentId
+    )} ${quoteCliArg(normTimeWindow)}`;
   } else if (mode === 'agreement') {
     isReady = isAgreementValid;
     fnName = 'create_agreement';
@@ -291,9 +310,38 @@ export function WorkbenchView({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-zinc-300">
+                    Incident ID (required, unique per agreement)
+                  </label>
+                  <input
+                    type="text"
+                    value={incidentId}
+                    onChange={(e) => setIncidentId(e.target.value)}
+                    maxLength={120}
+                    placeholder="e.g. inc-2026-12-16-api"
+                    className="w-full rounded-xl border border-white/[0.1] bg-[#0B0C10] px-3.5 py-2.5 font-mono-tech text-[12.5px] text-white outline-none focus:border-[#8B5CF6]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-zinc-300">
+                    Time Window (UTC, required)
+                  </label>
+                  <input
+                    type="text"
+                    value={timeWindow}
+                    onChange={(e) => setTimeWindow(e.target.value)}
+                    maxLength={120}
+                    placeholder="e.g. 2026-12-16T10:00Z/10:45Z"
+                    className="w-full rounded-xl border border-white/[0.1] bg-[#0B0C10] px-3.5 py-2.5 font-mono-tech text-[12.5px] text-white outline-none focus:border-[#8B5CF6]"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="mb-1.5 block text-[12px] font-medium text-zinc-300">
-                  Incident and UTC time window
+                  Claimant note (optional context)
                 </label>
                 <textarea
                   rows={3}
